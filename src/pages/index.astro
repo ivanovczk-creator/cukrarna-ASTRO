@@ -4,6 +4,7 @@ import Lightbox from '../components/Lightbox.astro';
 import productsData from '../../data.json';
 import { Image } from 'astro:assets';
 import JsonLd from '../components/JsonLd.astro';
+import ChristmasBanner from '../components/ChristmasBanner.astro';
 import { RETAIL_SHOPS, graph, shopNode } from '../lib/seo';
 
 const cakeImages = import.meta.glob<{ default: ImageMetadata }>('/public/img/dorty/*.{jpeg,jpg,png,webp,JPG,JPEG}', { eager: true });
@@ -30,6 +31,7 @@ const cakeCategories = [
 
 <Layout title="Cukrářství Blahutovi | Dorty a zákusky Ostrava a okolí">
 	<main>
+		<ChristmasBanner />
 		<section class="py-12 md:py-16 px-4 bg-cream text-zinc-900">
 			<div class="max-w-7xl mx-auto font-bold">
 				<h1 class="text-4xl md:text-5xl font-serif text-center mb-4 italic font-bold" style="content-visibility: visible;">Poctivé domácí zákusky a dorty</h1>

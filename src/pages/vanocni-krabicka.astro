@@ -1,0 +1,296 @@
+---
+// Prodejní landing page limitované vánoční edice zákusků (cílová stránka pro reklamu na Facebooku).
+// Termíny, cena a přepínač „Vyprodáno“: src/data/vanocniKrabicka.mjs
+import Layout from '../layouts/Layout.astro';
+import JsonLd from '../components/JsonLd.astro';
+import ChristmasBoxOrderForm from '../components/ChristmasBoxOrderForm.tsx';
+import { IS_SOLD_OUT, PRODUCT_NAME, UNIT_PRICE } from '../data/vanocniKrabicka.mjs';
+import { PICKUP_DATE_LABEL } from '../lib/christmasBox';
+import { COMPANY, STORES } from '../lib/legal';
+import { ONLINE_PAYMENTS_ENABLED, formatCzk } from '../lib/payments/config';
+import { SITE_NAME, SITE_ORIGIN, breadcrumbNode, graph } from '../lib/seo';
+
+const PAGE_PATH = '/vanocni-krabicka/';
+const IMG_BASE = '/images/vanocni-krabicka/vanocni-krabicka-';
+
+const title = 'Vánoční krabička zákusků (12 ks) – limitovaná edice | Cukrářství Blahutovi';
+const description = `Limitovaná vánoční edice: 12 ručně zdobených zákusků ve 4 chutích v dárkové krabičce s okénkem za ${formatCzk(UNIT_PRICE)}. Osobní odběr v Ostravě-Zábřehu, Karviné, Petřvaldě a Píšti.`;
+
+const ogImagePath = '/images/vanocni-krabicka/og-vanocni-krabicka.jpg';
+
+const gallery = [
+	{
+		key: 'otevrena',
+		thumbLabel: 'Otevřená krabička',
+		alt: 'Otevřená vánoční krabička s 12 zákusky: kokosové balíčky, brownie dortíky, choux s pistáciemi a čokoládové tartaletky',
+	},
+	{
+		key: 'okynko',
+		thumbLabel: 'Zavřené víko s okénkem',
+		alt: 'Zavřená dárková vánoční krabička zákusků s průhledným okénkem a vzorem sněhových vloček',
+	},
+];
+
+const flavors = [
+	{
+		name: 'Tartaletka pomeranč & hořká čokoláda',
+		text: 'křehký košíček s intenzivní čokoládou, svěžím pomerančem a cukrovou vločkou',
+	},
+	{
+		name: 'Kokosový vánoční balíček',
+		text: 'jemná vařená kokosová náplň v bílé polevě s čokoládovou pečetí Merry Christmas',
+	},
+	{
+		name: 'Brownie dortík s mléčnou ganáží',
+		text: 'vláčný čokoládový korpus, hedvábná ganáž, křupinky a čokoládová hvězda',
+	},
+	{
+		name: 'Choux s pistáciovou náplní',
+		text: 'nadýchané odpalované těsto plněné poctivým pistáciovým krémem s drcenými pistáciemi',
+	},
+];
+
+const productNode = {
+	'@type': 'Product',
+	'@id': `${SITE_ORIGIN}${PAGE_PATH}#product`,
+	name: PRODUCT_NAME,
+	description:
+		'Limitovaná vánoční edice: 12 ručně zdobených zákusků ve 4 chutích (tartaletka pomeranč a hořká čokoláda, kokosový balíček, brownie dortík, choux s pistáciovou náplní) v dárkové krabičce s okénkem.',
+	image: [`${SITE_ORIGIN}${ogImagePath}`, `${SITE_ORIGIN}${IMG_BASE}okynko.jpg`],
+	brand: { '@type': 'Brand', name: SITE_NAME },
+	offers: {
+		'@type': 'Offer',
+		url: `${SITE_ORIGIN}${PAGE_PATH}`,
+		price: UNIT_PRICE,
+		priceCurrency: 'CZK',
+		itemCondition: 'https://schema.org/NewCondition',
+		availability: IS_SOLD_OUT ? 'https://schema.org/SoldOut' : 'https://schema.org/LimitedAvailability',
+		seller: { '@type': 'Organization', name: SITE_NAME },
+	},
+};
+---
+
+<Layout
+	title={title}
+	description={description}
+	keywords="vánoční krabička zákusků, vánoční zákusky, dárková krabička zákusků, vánoční dárek, Ostrava, Karviná, Petřvald, Píšť"
+	ogImage={{ path: ogImagePath, type: 'image/jpeg', alt: 'Otevřená vánoční krabička s 12 zákusky', width: 1200, height: 630 }}
+>
+	<link
+		slot="head"
+		rel="preload"
+		as="image"
+		type="image/webp"
+		href={`${IMG_BASE}otevrena-800.webp`}
+		imagesrcset={`${IMG_BASE}otevrena-800.webp 800w, ${IMG_BASE}otevrena-1600.webp 1600w`}
+		imagesizes="(min-width: 1024px) 560px, 100vw"
+		fetchpriority="high"
+	/>
+
+	<main class="bg-cream text-zinc-900 font-bold">
+		<!-- 1) Úvod: fotogalerie + odznak, název, cena, tlačítko k objednávce -->
+		<section class="px-4 pt-6 pb-10 md:pt-12 md:pb-16">
+			<div class="max-w-6xl mx-auto grid lg:grid-cols-2 gap-6 lg:gap-12 items-start">
+				<div data-gallery class="space-y-3">
+					<div class="relative overflow-hidden rounded-[2rem] border border-cream-200 shadow-lg bg-white aspect-[3/2]">
+						{gallery.map((g, i) => (
+							<div data-slide={g.key} class="h-full w-full" hidden={i !== 0}>
+								<picture class="block h-full w-full">
+									<source
+										type="image/webp"
+										srcset={`${IMG_BASE}${g.key}-800.webp 800w, ${IMG_BASE}${g.key}-1600.webp 1600w`}
+										sizes="(min-width: 1024px) 560px, 100vw"
+									/>
+									<img
+										src={`${IMG_BASE}${g.key}.jpg`}
+										alt={g.alt}
+										width="1600"
+										height="738"
+										class="block h-full w-full object-cover"
+										loading={i === 0 ? 'eager' : 'lazy'}
+										fetchpriority={i === 0 ? 'high' : 'auto'}
+										decoding="async"
+									/>
+								</picture>
+							</div>
+						))}
+					</div>
+					<div class="grid grid-cols-2 gap-3" role="group" aria-label="Přepnout pohled na krabičku">
+						{gallery.map((g, i) => (
+							<button
+								type="button"
+								data-thumb={g.key}
+								aria-pressed={i === 0 ? 'true' : 'false'}
+								class="group flex items-center gap-3 p-2 rounded-2xl bg-white border-2 border-cream-300 text-left cursor-pointer transition-colors hover:border-blush-400 aria-pressed:border-berry-600"
+							>
+								<img
+									src={`${IMG_BASE}${g.key}-400.webp`}
+									alt=""
+									width="400"
+									height="184"
+									class="w-20 h-14 shrink-0 object-cover rounded-xl"
+									loading="lazy"
+									decoding="async"
+								/>
+								<span class="text-xs leading-tight text-zinc-800">{g.thumbLabel}</span>
+							</button>
+						))}
+					</div>
+				</div>
+
+				<div class="text-center lg:text-left">
+					<p class="inline-block bg-berry-600 text-white px-5 py-2 rounded-full text-[11px] md:text-xs font-bold uppercase tracking-widest shadow-sm">
+						Limitovaná vánoční edice
+					</p>
+					<h1 class="mt-4 text-3xl md:text-5xl font-serif italic font-bold leading-tight text-zinc-900">
+						Vánoční krabička zákusků <span class="whitespace-nowrap">(12 ks)</span>
+					</h1>
+					<p class="mt-4 text-4xl md:text-5xl font-black text-berry-700">
+						{formatCzk(UNIT_PRICE)} <span class="text-lg md:text-xl font-bold text-zinc-700">/ krabička</span>
+					</p>
+					<ul class="mt-5 flex flex-wrap justify-center lg:justify-start gap-2 list-none p-0 text-xs text-zinc-800">
+						<li class="bg-white border border-cream-300 rounded-full px-4 py-2">12 ks ve 4 chutích</li>
+						<li class="bg-white border border-cream-300 rounded-full px-4 py-2">Dárková krabička s okénkem</li>
+						<li class="bg-white border border-cream-300 rounded-full px-4 py-2">Osobní odběr</li>
+					</ul>
+
+					{IS_SOLD_OUT ? (
+						<p class="mt-6 inline-block bg-white border-2 border-berry-600 text-berry-700 px-8 py-4 rounded-2xl text-sm uppercase tracking-widest">
+							Vyprodáno – kapacita naplněna
+						</p>
+					) : (
+						<a
+							href="#objednat"
+							class="mt-6 block lg:inline-block bg-berry-600 text-white px-10 py-5 rounded-2xl text-base md:text-lg uppercase tracking-widest shadow-lg hover:bg-berry-700 hover:text-white transition-all"
+						>
+							Objednat krabičku
+						</a>
+					)}
+					<p class="mt-3 text-xs text-zinc-700">
+						Omezená kapacita výrobny · vyzvednutí {PICKUP_DATE_LABEL}
+					</p>
+				</div>
+			</div>
+		</section>
+
+		<!-- 2) Co je v krabičce -->
+		<section class="px-4 py-10 md:py-14 bg-cream-100 border-y border-cream-200">
+			<div class="max-w-3xl mx-auto">
+				<h2 class="text-2xl md:text-4xl font-serif italic font-bold text-center leading-tight">
+					Vánoční krabička plná poctivých zákusků – 12 kousků, které rozzáří váš sváteční stůl!
+				</h2>
+				<p class="mt-5 text-base md:text-lg leading-relaxed text-zinc-800 text-center">
+					Chcete mít letos o svátcích na stole něco opravdu výjimečného, nebo hledáte originální jedlý dárek? Připravili jsme pro vás limitovanou vánoční edici – 12 luxusních, ručně zdobených kousků ve 4 jedinečných chutích:
+				</p>
+
+				<ol class="mt-8 space-y-3 list-none p-0">
+					{flavors.map((f, i) => (
+						<li class="flex gap-4 bg-white border border-cream-200 rounded-2xl p-4 md:p-5 shadow-sm">
+							<span class="shrink-0 w-9 h-9 rounded-full bg-berry-600 text-white flex items-center justify-center text-sm font-black" aria-hidden="true">{i + 1}</span>
+							<div class="min-w-0">
+								<h3 class="text-base md:text-lg font-bold leading-snug text-zinc-900">
+									{f.name} <span class="whitespace-nowrap text-berry-700">(3 ks)</span>
+								</h3>
+								<p class="mt-1 text-sm md:text-base text-zinc-700 leading-snug">{f.text}</p>
+							</div>
+						</li>
+					))}
+				</ol>
+			</div>
+		</section>
+
+		<!-- 3) Balení a odběr -->
+		<section class="px-4 py-10 md:py-14">
+			<div class="max-w-3xl mx-auto">
+				<h2 class="text-2xl md:text-4xl font-serif italic font-bold text-center">Balení a odběr</h2>
+				<dl class="mt-6 grid gap-3 text-sm md:text-base">
+					<div class="bg-white border border-cream-200 rounded-2xl p-4 md:p-5">
+						<dt class="text-[11px] uppercase tracking-widest text-zinc-600">Balení</dt>
+						<dd class="mt-1 text-zinc-900">12 ks (4 druhy po 3 kusech) v dárkové vánoční krabičce s okénkem</dd>
+					</div>
+					<div class="bg-white border border-cream-200 rounded-2xl p-4 md:p-5">
+						<dt class="text-[11px] uppercase tracking-widest text-zinc-600">Osobní odběr</dt>
+						<dd class="mt-1 text-zinc-900">
+							Ostrava-Zábřeh, Karviná, Petřvald, Píšť (výrobna)
+						</dd>
+					</div>
+					<div class="bg-white border-2 border-berry-600 rounded-2xl p-4 md:p-5">
+						<dt class="text-[11px] uppercase tracking-widest text-zinc-600">Termín vyzvednutí</dt>
+						<dd class="mt-1 text-zinc-900">
+							<strong class="text-berry-700">{PICKUP_DATE_LABEL}</strong> – jediný den vyzvednutí (poslední den otevření)
+						</dd>
+					</div>
+					<div class="bg-white border border-cream-200 rounded-2xl p-4 md:p-5">
+						<dt class="text-[11px] uppercase tracking-widest text-zinc-600">Platba</dt>
+						<dd class="mt-1 text-zinc-900">
+							{ONLINE_PAYMENTS_ENABLED
+								? 'Online kartou (Comgate, Apple Pay, Google Pay), nebo při převzetí na zvolené pobočce.'
+								: 'Při převzetí na zvolené pobočce.'}
+						</dd>
+					</div>
+				</dl>
+				<p class="mt-5 bg-blush-100 border border-blush-300 rounded-2xl p-4 text-sm md:text-base text-zinc-900 text-center leading-snug">
+					<strong>Omezená kapacita výrobny.</strong> Krabičky vyrábíme jen v omezeném počtu a při velkém zájmu může být edice vyprodána dříve, než se uzavřou objednávky.
+				</p>
+			</div>
+		</section>
+
+		<!-- 4) Objednávka -->
+		<section id="objednat" class="px-4 pt-4 pb-16 md:pb-24 scroll-mt-24">
+			<div class="max-w-2xl mx-auto bg-white border border-cream-200 rounded-[2rem] shadow-xl p-5 sm:p-8 md:p-10">
+				<h2 class="text-2xl md:text-4xl font-serif italic font-bold text-center">Objednejte si krabičku</h2>
+				<p class="mt-2 mb-8 text-center text-sm md:text-base text-zinc-700">
+					{PRODUCT_NAME} · {formatCzk(UNIT_PRICE)} / ks
+				</p>
+
+				{IS_SOLD_OUT ? (
+					<div class="text-center py-6" role="status">
+						<p class="text-2xl md:text-3xl font-serif italic font-bold text-berry-700">Vyprodáno</p>
+						<p class="mt-3 text-base text-zinc-800 leading-snug">
+							Kapacita vánoční edice je naplněná, objednávky už nepřijímáme. Děkujeme za zájem!
+						</p>
+						<p class="mt-4 text-sm text-zinc-700 leading-snug">
+							Čerstvé zákusky a dorty si můžete objednat v naší běžné nabídce, nebo nám zavolejte na
+							<a href={`tel:${COMPANY.phone.replace(/\s/g, '')}`} class="underline text-berry-700">{COMPANY.phone}</a>.
+						</p>
+						<a href="/zakusky/" class="mt-6 inline-block border-2 border-berry-600 text-berry-700 px-8 py-4 rounded-full font-bold uppercase tracking-widest text-xs hover:bg-berry-700 hover:text-white transition-all">
+							Nabídka zákusků
+						</a>
+					</div>
+				) : (
+					<ChristmasBoxOrderForm client:load />
+				)}
+			</div>
+
+			<p class="max-w-2xl mx-auto mt-6 text-center text-xs text-zinc-700 leading-relaxed">
+				Dotazy k objednávce: <a href={`mailto:${COMPANY.email}`} class="underline text-berry-700">{COMPANY.email}</a>, tel.
+				<a href={`tel:${COMPANY.phone.replace(/\s/g, '')}`} class="underline text-berry-700">{COMPANY.phone}</a>.
+				Pobočky: {STORES.map((s) => s.name.replace('Cukrárna ', '')).join(', ')}, Píšť (výrobna).
+			</p>
+		</section>
+	</main>
+
+	<JsonLd data={graph(productNode, breadcrumbNode([{ name: 'Domů', path: '/' }, { name: 'Vánoční krabička', path: PAGE_PATH }]))} />
+</Layout>
+
+<script>
+	// Přepínání fotek v galerii (otevřená krabička ↔ zavřené víko s okénkem)
+	function initGalleries() {
+		document.querySelectorAll<HTMLElement>('[data-gallery]').forEach((root) => {
+			if (root.dataset.ready) return;
+			root.dataset.ready = 'true';
+			const slides = root.querySelectorAll<HTMLElement>('[data-slide]');
+			const thumbs = root.querySelectorAll<HTMLButtonElement>('[data-thumb]');
+			thumbs.forEach((btn) => {
+				btn.addEventListener('click', () => {
+					const key = btn.dataset.thumb;
+					slides.forEach((s) => {
+						s.hidden = s.dataset.slide !== key;
+					});
+					thumbs.forEach((t) => t.setAttribute('aria-pressed', String(t === btn)));
+				});
+			});
+		});
+	}
+	document.addEventListener('astro:page-load', initGalleries);
+</script>

@@ -14,6 +14,8 @@ interface Props {
 	noindex?: boolean;
 	/** Volitelné přebití kanonické cesty (např. '/dorty/svatebni/'); jinak se bere aktuální adresa stránky. */
 	canonicalPath?: string;
+	/** Náhledový obrázek pro sdílení (og:image / twitter:image); výchozí je logo. Cesta od kořene webu, ideálně 1200×630. */
+	ogImage?: { path: string; type: string; alt: string; width?: number; height?: number };
 }
 
 const {
@@ -22,6 +24,7 @@ const {
 	keywords = 'cukrářství, dorty na zakázku, domácí zákusky, mini zákusky, jedlý tisk, Ostrava, Karviná, Petřvald, Píšť',
 	noindex = false,
 	canonicalPath,
+	ogImage = { path: '/og-logo.png', type: 'image/png', alt: 'Logo Cukrářství Blahutovi' },
 } = Astro.props;
 
 // Kanonická URL: vždy absolutní, na doméně bez www, bez query/hash a vždy s koncovým lomítkem
@@ -30,6 +33,9 @@ const SITE_ORIGIN = 'https://cukrarstviblahutovi.cz';
 const rawPath = canonicalPath ?? Astro.url.pathname;
 const canonicalPathname = rawPath.endsWith('/') ? rawPath : `${rawPath}/`;
 const canonicalURL = new URL(canonicalPathname, SITE_ORIGIN);
+const ogImageUrl = new URL(ogImage.path, SITE_ORIGIN).href;
+const ogImageWidth = ogImage.width ?? 1200;
+const ogImageHeight = ogImage.height ?? 630;
 ---
 
 <!doctype html>
@@ -42,19 +48,19 @@ const canonicalURL = new URL(canonicalPathname, SITE_ORIGIN);
 		<meta property="og:url" content={canonicalURL.href} />
 		<meta property="og:title" content={title} />
 		<meta property="og:description" content={description} />
-		<meta property="og:image" content="https://cukrarstviblahutovi.cz/og-logo.png" />
-		<meta property="og:image:secure_url" content="https://cukrarstviblahutovi.cz/og-logo.png" />
-		<meta property="og:image:type" content="image/png" />
-		<meta property="og:image:width" content="1200" />
-		<meta property="og:image:height" content="630" />
-		<meta property="og:image:alt" content="Logo Cukrářství Blahutovi" />
+		<meta property="og:image" content={ogImageUrl} />
+		<meta property="og:image:secure_url" content={ogImageUrl} />
+		<meta property="og:image:type" content={ogImage.type} />
+		<meta property="og:image:width" content={String(ogImageWidth)} />
+		<meta property="og:image:height" content={String(ogImageHeight)} />
+		<meta property="og:image:alt" content={ogImage.alt} />
 		<meta property="og:site_name" content="Cukrářství Blahutovi" />
 		<meta property="og:locale" content="cs_CZ" />
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="twitter:title" content={title} />
 		<meta name="twitter:description" content={description} />
-		<meta name="twitter:image" content="https://cukrarstviblahutovi.cz/og-logo.png" />
-		<meta name="twitter:image:alt" content="Logo Cukrářství Blahutovi" />
+		<meta name="twitter:image" content={ogImageUrl} />
+		<meta name="twitter:image:alt" content={ogImage.alt} />
 
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		
@@ -69,6 +75,8 @@ const canonicalURL = new URL(canonicalPathname, SITE_ORIGIN);
 		<link rel="canonical" href={canonicalURL.href} />
 		{noindex && <meta name="robots" content="noindex, nofollow" />}
 		<JsonLd data={graph(organizationNode(), websiteNode())} />
+
+		<slot name="head" />
 
 		<ViewTransitions />
 

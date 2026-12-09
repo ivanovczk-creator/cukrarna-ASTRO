@@ -1,5 +1,6 @@
 // Serverové ceny produktů z data.json – ceně z prohlížeče se nevěří.
 import data from '../../data.json' with { type: 'json' };
+import { PRODUCT_NAME as XMAS_BOX_NAME, UNIT_PRICE as XMAS_BOX_PRICE } from '../../src/data/vanocniKrabicka.mjs';
 
 export function parsePrice(price) {
   if (typeof price === 'number') return Number.isFinite(price) ? price : null;
@@ -18,6 +19,9 @@ for (const list of [data.cakes, data.desserts, data.toppers, data.coldKitchen]) 
     }
   }
 }
+
+// Sezónní produkty mimo data.json (cena i název mají jediný zdroj v src/data/*.mjs, stejný jako na stránce).
+catalog.set(norm(XMAS_BOX_NAME), { title: XMAS_BOX_NAME, unitPrice: XMAS_BOX_PRICE });
 
 /**
  * Přepočítá položky košíku podle katalogu.
