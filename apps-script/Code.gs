@@ -28,7 +28,7 @@
  */
 
 /** Verze kódu – po nasazení ji uvidíte v odpovědi na GET adresy /exec (kontrola, že běží správná verze). */
-const VERSION = '2026-11-22-payment-status-v2';
+const VERSION = '2026-12-11-xmas-prepaid';
 
 const CONFIG = {
   NOTIFY_EMAIL: 'objednavky@cukrarstviblahutovi.cz',
@@ -178,8 +178,10 @@ function handleOrder_(req) {
     throw mailErr;
   }
 
-  // zákaznické potvrzení až po úspěšné interní notifikaci; jeho selhání běh neshodí
-  return Object.assign({ orderId: req.orderId }, confirmationResult_(sendCustomerConfirmation_(req)));
+  // zákaznické potvrzení až po úspěšné interní notifikaci; jeho selhání běh neshodí.
+  // už zaplacená objednávka (vánoční krabička) dostane text „Platba přijata“, ne „čeká na platbu“
+  const customerReq = req.paymentStatus === 'PAID' ? Object.assign({}, req, { mailKind: 'paid' }) : req;
+  return Object.assign({ orderId: req.orderId }, confirmationResult_(sendCustomerConfirmation_(customerReq)));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -540,10 +542,15 @@ function normalizeRequest_(parsed) {
   // odeslání formuláře ještě není zaplaceno, výsledek přijde později (handlePaymentUpdate_). Poptávky (dort na přání,
   // firmy) platbu nemají.
   const paymentRaw = pick_(d, ['Zpusob-Platby'], used).toLowerCase();
+  const paymentStateRaw = pick_(d, ['Platba-Stav'], used).toUpperCase();
+  const paymentTrans = pick_(d, ['Platba-Transakce'], used);
   if (type.key === 'objednavka' || type.key === 'tisk') {
     req.paymentMethod = paymentRaw.indexOf('online') !== -1 ? 'online' : 'cash';
     req.paymentLabel = req.paymentMethod === 'online' ? 'Online kartou (Comgate)' : 'Při převzetí';
-    req.paymentStatus = req.paymentMethod === 'online' ? 'PENDING' : 'CASH';
+    // běžná online objednávka startuje jako PENDING; vánoční krabička se zakládá až po potvrzení Comgate,
+    // proto přijde rovnou se stavem PAID a e-maily (obchod, prodejna i zákazník) jdou až jako zaplacené
+    req.paymentStatus = req.paymentMethod === 'online' ? (paymentStateRaw === 'PAID' ? 'PAID' : 'PENDING') : 'CASH';
+    if (req.paymentStatus === 'PAID' && paymentTrans) req.paymentDetail = 'transakce ' + paymentTrans;
   }
 
   // položky košíku
@@ -742,10 +749,18 @@ function buildPohodaXml_(o) {
   }).join('');
 
   const dateIssued = Utilities.formatDate(new Date(), 'Europe/Prague', 'yyyy-MM-dd');
-  // online platba: v okamžiku objednávky ještě neuhrazeno – po zaplacení přepíše stav handlePaymentUpdate_
+  // online platba je při založení objednávky neuhrazená, pokud už nepřišla jako zaplacená
+  // (vánoční krabička se zakládá až po potvrzení Comgate, se stavem PAID)
   const online = o.paymentMethod === 'online';
-  const payLabel = online ? paymentNote_('PENDING') : (o.paymentLabel || 'Při převzetí');
-  const headerText = 'Web objednávka ' + o.orderId + ' – ' + o.store + (online ? ' ' + paymentMarker_('PENDING') : '');
+  const alreadyPaid = online && o.paymentStatus === 'PAID';
+  const payLabel = alreadyPaid
+    ? paymentNote_('PAID', {
+        transId: String(o.paymentDetail || '').replace(/^transakce /, ''),
+        amount: Math.round((o.total || 0) * 100),
+      })
+    : online ? paymentNote_('PENDING') : (o.paymentLabel || 'Při převzetí');
+  const headerText = 'Web objednávka ' + o.orderId + ' – ' + o.store +
+    (alreadyPaid ? ' ' + paymentMarker_('PAID') : online ? ' ' + paymentMarker_('PENDING') : '');
 
   return (
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
@@ -1537,9 +1552,11 @@ function sendStoreCopy_(r, overrideTo) {
     const copy = Object.assign({}, r, { tech: [] });
     const ps = paymentState_(r);
     const waiting = !!ps && ps.code === 'pending';
+    const paid = !!ps && ps.code === 'paid';
     const intro = 'Kopie: ' + r.type.label + ' – prodejna ' + (r.store || '') + '. Zákazník si ji vyzvedne u vás. ' +
       'Požadavek zpracovává centrála, tento e-mail je pro informaci a přípravu.' +
-      (waiting ? ' Online platba zatím NENÍ potvrzena – o výsledku vás budeme informovat dalším e-mailem.' : '');
+      (waiting ? ' Online platba zatím NENÍ potvrzena – o výsledku vás budeme informovat dalším e-mailem.' : '') +
+      (paid ? ' Online platba je potvrzená (ZAPLACENO ONLINE přes Comgate) – při převzetí se nic neinkasuje.' : '');
 
     const options = {
       to: to,

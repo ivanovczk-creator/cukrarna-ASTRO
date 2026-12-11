@@ -67,7 +67,10 @@ export default async (req) => {
     }
   }
 
-  return json({ status: publicStatus(record) });
+  const status = publicStatus(record);
+  // hold = objednávka vzniká až po zaplacení (vánoční krabička). Stránka /dekujeme/ pak nesmí tvrdit,
+  // že objednávku přijala nebo že se dá doplatit na prodejně.
+  return json({ status, hold: record.prepaidOnly === true && status !== 'PAID' });
 };
 
 export const config = {

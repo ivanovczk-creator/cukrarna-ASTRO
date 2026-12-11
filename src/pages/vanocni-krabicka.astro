@@ -7,7 +7,7 @@ import ChristmasBoxOrderForm from '../components/ChristmasBoxOrderForm.tsx';
 import { IS_SOLD_OUT, PRODUCT_NAME, UNIT_PRICE } from '../data/vanocniKrabicka.mjs';
 import { PICKUP_DATE_LABEL } from '../lib/christmasBox';
 import { COMPANY, STORES } from '../lib/legal';
-import { ONLINE_PAYMENTS_ENABLED, formatCzk } from '../lib/payments/config';
+import { formatCzk } from '../lib/payments/config';
 import { SITE_NAME, SITE_ORIGIN, breadcrumbNode, graph } from '../lib/seo';
 
 const PAGE_PATH = '/vanocni-krabicka/';
@@ -163,10 +163,13 @@ const productNode = {
 							href="#objednat"
 							class="mt-6 block lg:inline-block bg-berry-600 text-white px-10 py-5 rounded-2xl text-base md:text-lg uppercase tracking-widest shadow-lg hover:bg-berry-700 hover:text-white transition-all"
 						>
-							Objednat krabičku
+							Zaplatit online
 						</a>
 					)}
-					<p class="mt-3 text-xs text-zinc-700">
+					<p class="mt-4 text-sm leading-snug text-zinc-800">
+						Objednávka se dokončuje <strong>okamžitou online platbou celé částky přes Comgate</strong>. Krabičku připravíme jen tomu, kdo ji skutečně zaplatí.
+					</p>
+					<p class="mt-2 text-xs text-zinc-700">
 						Omezená kapacita výrobny · vyzvednutí {PICKUP_DATE_LABEL}
 					</p>
 				</div>
@@ -223,9 +226,7 @@ const productNode = {
 					<div class="bg-white border border-cream-200 rounded-2xl p-4 md:p-5">
 						<dt class="text-[11px] uppercase tracking-widest text-zinc-600">Platba</dt>
 						<dd class="mt-1 text-zinc-900">
-							{ONLINE_PAYMENTS_ENABLED
-								? 'Online kartou (Comgate, Apple Pay, Google Pay), nebo při převzetí na zvolené pobočce.'
-								: 'Při převzetí na zvolené pobočce.'}
+							Jen online, celá částka předem přes Comgate (karta, Apple Pay, Google Pay). Platba při vyzvednutí ani rezervace bez platby nejsou možné.
 						</dd>
 					</div>
 				</dl>

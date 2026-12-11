@@ -7,12 +7,70 @@
  *
  * Částka se vždy přepočítá na serveru z data.json (cena z prohlížeče se nepoužije), v haléřích, měna CZK.
  * Platba při převzetí tuto funkci nevolá – web ji volá jen při volbě „Online“.
+ * Vánoční krabička (předplacený produkt) jde jen touto cestou: s polem `order` se objednávka ani e-maily
+ * nezakládají, dokud Comgate platbu nepotvrdí (viz prepaidOnly v netlify/lib/payment-flow.mjs).
  *
  * Potřebné ENV: COMGATE_MERCHANT_ID (524485), COMGATE_SECRET, COMGATE_TEST – viz netlify/lib/comgate.mjs.
  */
 import { priceItems } from '../lib/catalog.mjs';
 import { ORDER_ID_RE, createPayment, getConfig, isConfigured } from '../lib/comgate.mjs';
 import { readPayment, settlePayment, writePayment } from '../lib/payment-flow.mjs';
+import { PICKUP_DATE, PICKUP_STORES, PRODUCT_NAME } from '../../src/data/vanocniKrabicka.mjs';
+
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/**
+ * Údaje vánoční krabičky, které se uloží k platbě a do objednávky se propíšou až po zaplacení.
+ * Cenu a položky bere ze serverového přepočtu, ne z prohlížeče.
+ * @returns {Record<string, string>}
+ */
+function prepaidOrderForm(body, priced, orderId) {
+  const order = body?.order;
+  const hasPrepaidProduct = priced.lines.some((l) => l.name === PRODUCT_NAME);
+  if (hasPrepaidProduct && (!order || typeof order !== 'object')) {
+    throw new Error('Vánoční krabičku lze objednat jen s online platbou na stránce /vanocni-krabicka/');
+  }
+  if (!order || typeof order !== 'object') return null;
+
+  const name = String(order.name ?? body.name ?? '').trim();
+  const email = String(order.email ?? body.email ?? '').trim();
+  const phone = String(order.phone ?? body.phone ?? '').trim();
+  const store = String(order.store ?? '').trim();
+  const date = String(order.date ?? '').trim();
+  const note = String(order.note ?? '').trim().slice(0, 1000);
+  const consent = String(order.consent ?? '').trim();
+
+  if (name.length < 2 || name.length > 80) throw new Error('Vyplňte jméno a příjmení');
+  if (!EMAIL_RE.test(email)) throw new Error('Neplatný e-mail');
+  if (!/^[0-9 +()-]{6,20}$/.test(phone)) throw new Error('Vyplňte telefon');
+  if (!PICKUP_STORES.includes(store)) throw new Error('Vyberte výdejní místo');
+  if (date !== PICKUP_DATE) throw new Error('Termín vyzvednutí nelze změnit');
+  if (consent !== 'ano') throw new Error('Chybí souhlas s obchodními podmínkami');
+  if (priced.lines.length !== 1 || priced.lines[0].name !== PRODUCT_NAME) {
+    throw new Error('Tuhle platbu lze založit jen pro vánoční krabičku');
+  }
+
+  const line = priced.lines[0];
+  return {
+    'form-name': 'objednavka',
+    Jmeno: name,
+    Email: email,
+    Telefon: phone,
+    Prodejna: store,
+    Datum: date,
+    Poznamka: note,
+    'Zpusob-Platby': 'online',
+    // objednávka se zakládá až po potvrzení Comgate, takže rovnou jako zaplacená
+    'Platba-Stav': 'PAID',
+    'Cislo-Objednavky': orderId,
+    'Celkem-Kc': String(priced.total),
+    'Typ-Pozadavku': 'Objednávka z košíku',
+    'Kategorie-Objednavky': 'zakusky',
+    'Produkty-JSON': JSON.stringify([{ name: line.name, price: line.unitPrice, quantity: line.quantity, category: 'zakusky' }]),
+    'Produkty-Seznam': `${line.quantity}x ${line.name} (${line.unitPrice} Kč)`,
+    'Souhlas-VOP-GDPR': 'ano',
+  };
+}
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -35,11 +93,13 @@ export default async (req) => {
 
   const { orderId, email, name, items } = body ?? {};
   if (!ORDER_ID_RE.test(orderId ?? '')) return json({ error: 'Neplatné číslo objednávky' }, 400);
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email ?? '')) return json({ error: 'Neplatný e-mail' }, 400);
+  if (!EMAIL_RE.test(email ?? '')) return json({ error: 'Neplatný e-mail' }, 400);
 
   let priced;
+  let orderForm = null;
   try {
     priced = priceItems(items);
+    orderForm = prepaidOrderForm(body, priced, orderId);
   } catch (e) {
     return json({ error: e.message }, 400);
   }
@@ -62,6 +122,8 @@ export default async (req) => {
     createdAt: record?.createdAt ?? now,
     updatedAt: now,
     syncedStatus: null,
+    // vánoční krabička: objednávka ani e-maily nevzniknou, dokud Comgate platbu nepotvrdí
+    ...(orderForm ? { prepaidOnly: true, orderForm } : {}),
   };
   await writePayment(record);
 

@@ -1,9 +1,8 @@
 import React, { useRef, useState } from 'react';
 import ConsentCheckbox from './ConsentCheckbox';
 import LegalNotices from './LegalNotices';
-import PaymentMethodSelector from './PaymentMethodSelector';
 import { rememberOrder, trackBeginCheckout } from '../lib/analytics';
-import { BINDING_ORDER_LABEL, COMPANY } from '../lib/legal';
+import { COMPANY } from '../lib/legal';
 import {
   CHRISTMAS_BOX_CATEGORY,
   MAX_QTY,
@@ -15,16 +14,16 @@ import {
   boxTotal,
   isOrderingClosed,
 } from '../lib/christmasBox';
-import { ONLINE_PAYMENTS_ENABLED, formatCzk, generateOrderId, type PaymentMethod } from '../lib/payments/config';
+import { ONLINE_PAYMENTS_ENABLED, formatCzk, generateOrderId } from '../lib/payments/config';
 import { startOnlinePayment } from '../lib/payments/client';
 import { useToday } from '../lib/useToday';
 
 /**
- * Objednávkový blok vánoční krabičky. Používá stejný tok jako košík:
- *  1) odeslání do Netlify Forms (formulář „objednavka“ → webhook → Apps Script → Pohoda, e-mail obchodu, potvrzení zákazníkovi),
- *  2) při volbě „Online“ založení platby v Comgate (funkce create-payment) a přesměrování na bránu,
- *  3) jinak přesměrování na /dekujeme/ (platba při převzetí).
- * Cenu na serveru přepočítává create-payment podle src/data/vanocniKrabicka.mjs.
+ * Objednávkový blok vánoční krabičky. Jediná cesta je platba celé částky online:
+ *  1) create-payment uloží údaje a založí platbu v Comgate (částku si server spočítá sám),
+ *  2) zákazník zaplatí na bráně,
+ *  3) teprve po potvrzení Comgate se založí objednávka a odejdou e-maily.
+ * Nezaplacená nebo zrušená platba nezaloží rezervaci a nikomu nic nepošle.
  */
 
 const fieldClass =
@@ -36,7 +35,6 @@ const stepClass =
 const ChristmasBoxOrderForm = () => {
   const [qty, setQty] = useState(1);
   const [store, setStore] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(ONLINE_PAYMENTS_ENABLED ? 'online' : 'cash');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const checkoutTracked = useRef(false);
@@ -44,7 +42,7 @@ const ChristmasBoxOrderForm = () => {
   const today = useToday();
   const closed = isOrderingClosed(today);
   const total = boxTotal(qty);
-  const onlineAvailable = ONLINE_PAYMENTS_ENABLED && total !== null;
+  const canPay = ONLINE_PAYMENTS_ENABLED && total !== null && !closed;
 
   const changeQty = (next: number) => setQty(Math.min(MAX_QTY, Math.max(1, next)));
 
@@ -64,6 +62,10 @@ const ChristmasBoxOrderForm = () => {
       setSubmitError(`Zadejte počet krabiček (1–${MAX_QTY}).`);
       return;
     }
+    if (!ONLINE_PAYMENTS_ENABLED) {
+      setSubmitError('Online platba teď není dostupná. Zavolejte nám prosím.');
+      return;
+    }
     if (closed) {
       setSubmitError('Objednávky na tento termín už nepřijímáme. Zavolejte nám prosím.');
       return;
@@ -71,51 +73,35 @@ const ChristmasBoxOrderForm = () => {
 
     const formData = new FormData(e.currentTarget);
     const orderId = generateOrderId();
-    const wantsOnline = paymentMethod === 'online' && onlineAvailable;
     const item = { name: PRODUCT_NAME, price: UNIT_PRICE, quantity: qty, category: CHRISTMAS_BOX_CATEGORY };
-
-    formData.set('Datum', PICKUP_DATE);
-    formData.set('Zpusob-Platby', wantsOnline ? 'online' : 'cash');
-    formData.set('Cislo-Objednavky', orderId);
-    formData.set('Celkem-Kc', String(total));
-    formData.set('Typ-Pozadavku', 'Objednávka z košíku');
-    formData.set('Kategorie-Objednavky', CHRISTMAS_BOX_CATEGORY);
-    formData.set('Produkty-JSON', JSON.stringify([item]));
-    formData.set('Produkty-Seznam', `${qty}x ${PRODUCT_NAME} (${formatCzk(UNIT_PRICE)})`);
+    const name = String(formData.get('Jmeno') || '');
+    const email = String(formData.get('Email') || '');
 
     setIsSubmitting(true);
     try {
-      const res = await fetch('/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams(formData as unknown as Record<string, string>).toString(),
+      // Objednávka se tady nezakládá. Údaje se uloží k platbě a do cukrárny odejdou až po zaplacení.
+      const redirect = await startOnlinePayment({
+        orderId,
+        email,
+        name,
+        phone: String(formData.get('Telefon') || ''),
+        items: [{ name: PRODUCT_NAME, price: UNIT_PRICE, quantity: qty }],
+        order: {
+          store: String(formData.get('Prodejna') || ''),
+          date: PICKUP_DATE,
+          note: String(formData.get('Poznamka') || ''),
+          consent: formData.get('Souhlas-VOP-GDPR') === 'ano' ? 'ano' : '',
+        },
       });
-      if (!res.ok) throw new Error(`Server vrátil ${res.status}`);
-
-      // GA4: purchase se pošle na /dekujeme/ (u online platby až po potvrzení zaplacení)
-      rememberOrder({ orderId, value: total, payment: wantsOnline ? 'online' : 'cash', items: [item] });
-
-      if (wantsOnline) {
-        try {
-          const redirect = await startOnlinePayment({
-            orderId,
-            email: String(formData.get('Email') || ''),
-            name: String(formData.get('Jmeno') || ''),
-            phone: String(formData.get('Telefon') || ''),
-            items: [{ name: PRODUCT_NAME, price: UNIT_PRICE, quantity: qty }],
-          });
-          window.location.href = redirect;
-          return;
-        } catch (payErr) {
-          console.error(payErr);
-          alert('Objednávku jsme přijali, ale online platbu se nepodařilo zahájit. Ozveme se vám, nebo zaplatíte při převzetí.');
-        }
-      }
-      window.location.href = '/dekujeme/';
+      // GA4: purchase se pošle na /dekujeme/ až po potvrzení zaplacení
+      rememberOrder({ orderId, value: total, payment: 'online', items: [item] });
+      window.location.href = redirect;
     } catch (err) {
       console.error(err);
       setSubmitError(
-        `Objednávku se nepodařilo odeslat. Zkuste to prosím znovu, nebo nám zavolejte na ${COMPANY.phone}.`,
+        err instanceof Error && err.message
+          ? err.message
+          : `Platbu se nepodařilo zahájit. Nic jsme nezapsali – zkuste to prosím znovu, nebo zavolejte na ${COMPANY.phone}.`,
       );
       setIsSubmitting(false);
     }
@@ -123,13 +109,10 @@ const ChristmasBoxOrderForm = () => {
 
   return (
     <form
-      name="objednavka"
-      method="POST"
       onSubmit={handleSubmit}
       onFocusCapture={handleFirstInteraction}
       className="space-y-8"
     >
-      <input type="hidden" name="form-name" value="objednavka" />
 
       {/* 1) počet */}
       <div>
@@ -229,35 +212,31 @@ const ChristmasBoxOrderForm = () => {
         </div>
       </div>
 
-      {/* 4) platba */}
-      <div>
-        <p className={labelClass}>4. Platba</p>
-        <PaymentMethodSelector
-          value={onlineAvailable ? paymentMethod : 'cash'}
-          onChange={setPaymentMethod}
-          onlineAvailable={onlineAvailable}
-          total={total}
-        />
-      </div>
-
       <div className="space-y-4">
-        <LegalNotices variant="cart" />
+        <p className="bg-blush-100 border border-blush-300 rounded-2xl p-4 text-sm leading-snug text-zinc-900">
+          Objednávka se dokončuje <strong>okamžitou online platbou celé částky přes Comgate</strong> (karta, Apple Pay nebo Google Pay).
+          Krabičku připravíme jen tomu, kdo ji takto zaplatí. Platba při vyzvednutí ani rezervace bez platby nejsou možné.
+        </p>
+        <LegalNotices variant="prepaid" />
         <ConsentCheckbox id="xmas-consent" />
+        {!ONLINE_PAYMENTS_ENABLED && (
+          <p role="alert" className="text-sm font-bold text-red-600 text-center leading-snug">
+            Online platba teď není dostupná. Zavolejte nám prosím na {COMPANY.phone}.
+          </p>
+        )}
         {submitError && (
           <p role="alert" className="text-sm font-bold text-red-600 text-center leading-snug">{submitError}</p>
         )}
         <button
           type="submit"
-          disabled={isSubmitting || closed}
+          disabled={isSubmitting || !canPay}
           className="w-full disabled:opacity-60 disabled:cursor-not-allowed bg-berry-600 text-white py-5 rounded-2xl font-bold hover:bg-berry-700 hover:text-white transition-all shadow-lg text-base md:text-lg uppercase tracking-widest cursor-pointer"
         >
-          {isSubmitting ? 'Odesílám…' : BINDING_ORDER_LABEL}
+          {isSubmitting ? 'Přesměrovávám na platbu…' : total !== null ? `Zaplatit ${formatCzk(total)} online přes Comgate` : 'Zaplatit online přes Comgate'}
         </button>
-        {total !== null && (
-          <p className="text-center text-xs font-bold text-zinc-600">
-            K úhradě: {formatCzk(total)} · osobní odběr bez poplatku za dopravu
-          </p>
-        )}
+        <p className="text-center text-xs font-bold text-zinc-600">
+          Osobní odběr bez poplatku za dopravu. Bez dokončené platby objednávka nevznikne.
+        </p>
       </div>
     </form>
   );

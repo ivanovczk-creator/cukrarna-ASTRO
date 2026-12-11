@@ -38,3 +38,6 @@ export const PRODUCT_NAME = 'Vánoční krabička zákusků (12 ks)';
 export const UNIT_PRICE = 590;
 /** Nejvíc krabiček v jedné objednávce. */
 export const MAX_QTY = 10;
+
+/** Hodnoty pole „Prodejna“ (shodné s košíkem). Kontroluje je i server při založení platby. */
+export const PICKUP_STORES = ['Ostrava (Zábřeh)', 'Karviná', 'Petřvald', 'Píšť'];

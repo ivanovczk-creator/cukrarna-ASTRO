@@ -1,4 +1,4 @@
-import { MAX_QTY, PICKUP_DATE, PICKUP_LEAD_DAYS, PRODUCT_NAME, UNIT_PRICE } from '../data/vanocniKrabicka.mjs';
+import { MAX_QTY, PICKUP_DATE, PICKUP_LEAD_DAYS, PICKUP_STORES as PICKUP_STORE_VALUES, PRODUCT_NAME, UNIT_PRICE } from '../data/vanocniKrabicka.mjs';
 import { addDaysIso, formatPickupDate } from './pickupRules';
 
 export { MAX_QTY, PICKUP_DATE, PRODUCT_NAME, UNIT_PRICE };
@@ -10,12 +10,12 @@ export const PICKUP_DATE_LABEL = formatPickupDate(PICKUP_DATE);
 export const CHRISTMAS_BOX_CATEGORY = 'zakusky';
 
 /** Pobočky nabízené u vánoční krabičky (value = hodnota pole „Prodejna“ shodná s košíkem a Apps Scriptem). */
-export const PICKUP_STORES = [
-  { value: 'Ostrava (Zábřeh)', label: 'Ostrava-Zábřeh' },
-  { value: 'Karviná', label: 'Karviná' },
-  { value: 'Petřvald', label: 'Petřvald' },
-  { value: 'Píšť', label: 'Píšť (výrobna)' },
-] as const;
+const PICKUP_STORE_LABELS = ['Ostrava-Zábřeh', 'Karviná', 'Petřvald', 'Píšť (výrobna)'];
+
+export const PICKUP_STORES = PICKUP_STORE_VALUES.map((value, i) => ({
+  value,
+  label: PICKUP_STORE_LABELS[i],
+}));
 
 /**
  * Objednávky jsou uzavřené, když se krabičku už nestihne připravit do termínu vyzvednutí

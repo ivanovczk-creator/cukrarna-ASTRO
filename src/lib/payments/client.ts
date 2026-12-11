@@ -6,6 +6,16 @@ export interface StartPaymentInput {
   name: string;
   phone?: string;
   items: CartLine[];
+  /**
+   * Vyplněno jen u vánoční krabičky: objednávka se nezaloží odesláním formuláře,
+   * ale až po potvrzené platbě. Cenu server stejně přepočítá, tyhle údaje si jen uloží.
+   */
+  order?: {
+    store: string;
+    date: string;
+    note?: string;
+    consent: string;
+  };
 }
 
 /**

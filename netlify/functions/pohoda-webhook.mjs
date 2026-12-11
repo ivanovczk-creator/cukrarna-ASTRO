@@ -3,6 +3,7 @@
  * Přeposílá webhook z Netlify Forms do Google Apps Scriptu (Cukrarstvi_Objednavky_Pohoda).
  */
 import { isExternalMailEnabled, sendCustomerMail } from '../lib/mailer.mjs';
+import { PAID_SIGNATURE_HEADER, guardOrderBody } from '../lib/paid-order.mjs';
 
 const APPS_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbwbbUYAH_qt6DVzzH35d4WLWFyCCyyNuLGiVZnm73UaKUT_Si1L28NfEkbv_b0DISvJ/exec';
@@ -146,7 +147,21 @@ export default async (req) => {
   const sentContentType = req.headers.get('content-type') || 'application/json';
 
   try {
-    const rawBody = await req.text();
+    const incomingBody = await req.text();
+
+    // Pole o zaplacení a předplacené produkty (vánoční krabička) projdou jen s podpisem z naší funkce po potvrzení platby.
+    // Jinak by šlo veřejným formulářem vyrobit „zaplacenou“ objednávku nebo objednat krabičku s platbou na místě.
+    const guard = guardOrderBody(
+      incomingBody,
+      sentContentType,
+      req.headers.get(PAID_SIGNATURE_HEADER),
+      process.env.COMGATE_SECRET,
+    );
+    if (guard.blocked) {
+      console.warn('pohoda-webhook: objednávka nezpracována –', guard.reason);
+      return jsonResponse({ ok: true, ignored: true, reason: guard.reason });
+    }
+    const rawBody = guard.body;
     const signal = AbortSignal.timeout(TIMEOUT_MS);
 
     const firstUrl = new URL(APPS_SCRIPT_URL);

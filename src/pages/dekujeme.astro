@@ -30,7 +30,9 @@ import { COMPANY } from '../lib/legal';
 
 	type Status = 'PAID' | 'PENDING' | 'CANCELLED' | 'UNKNOWN';
 
-	const MESSAGES: Record<'PAID' | 'PENDING' | 'CANCELLED' | 'CHECKING' | 'UNVERIFIED', { title: string; text: string }> = {
+	type MessageKind = 'PAID' | 'PENDING' | 'CANCELLED' | 'CHECKING' | 'UNVERIFIED' | 'HOLD_CANCELLED' | 'HOLD_PENDING' | 'HOLD_UNVERIFIED';
+
+	const MESSAGES: Record<MessageKind, { title: string; text: string }> = {
 		PAID: {
 			title: 'Platba proběhla úspěšně',
 			text: 'Děkujeme, vaši platbu kartou jsme přijali a objednávku zpracováváme. Potvrzení platby vám pošleme e-mailem. Zboží si vyzvednete v objednaném termínu na vybrané prodejně, při převzetí už nic neplatíte.',
@@ -43,6 +45,18 @@ import { COMPANY } from '../lib/legal';
 			title: 'Platba nebyla dokončena',
 			text: 'Platba byla zrušena nebo se nezdařila, objednávku jsme ale přijali. Ozveme se vám ohledně platby, případně můžete zaplatit při převzetí na prodejně, nebo nás kontaktujte a platbu zopakujeme.',
 		},
+		HOLD_CANCELLED: {
+			title: 'Platba nebyla dokončena',
+			text: 'Platbu jsme nepřijali, takže objednávka nevznikla a krabičku nepřipravujeme. Můžete se vrátit a zaplatit znovu. Platba při vyzvednutí není možná.',
+		},
+		HOLD_PENDING: {
+			title: 'Platba čeká na potvrzení',
+			text: 'Platbu zatím nevidíme. Objednávka vznikne až po jejím potvrzení – jakmile ji přijmeme, pošleme vám e-mail. Do té doby nic nepřipravujeme.',
+		},
+		HOLD_UNVERIFIED: {
+			title: 'Stav platby se nepodařilo ověřit',
+			text: 'Objednávka vzniká až po potvrzené online platbě. Pokud platba z vašeho účtu odešla, ozveme se vám e-mailem. Pokud ne, můžete platbu zopakovat.',
+		},
 		CHECKING: {
 			title: 'Ověřujeme stav platby…',
 			text: 'Chvilku strpení, zjišťujeme výsledek platby u platební brány.',
@@ -53,7 +67,7 @@ import { COMPANY } from '../lib/legal';
 		},
 	};
 
-	function render(kind: keyof typeof MESSAGES) {
+	function render(kind: MessageKind) {
 		const message = MESSAGES[kind];
 		const title = document.getElementById('thanks-title');
 		const text = document.getElementById('thanks-text');
@@ -61,14 +75,15 @@ import { COMPANY } from '../lib/legal';
 		if (text) text.textContent = message.text;
 	}
 
-	async function fetchStatus(refId: string): Promise<Status> {
+	async function fetchStatus(refId: string): Promise<{ status: Status; hold: boolean }> {
 		try {
 			const res = await fetch(`/api/payment-status?refId=${encodeURIComponent(refId)}`, { cache: 'no-store' });
-			if (!res.ok) return 'UNKNOWN';
+			if (!res.ok) return { status: 'UNKNOWN', hold: false };
 			const data = await res.json();
-			return ['PAID', 'PENDING', 'CANCELLED'].includes(data?.status) ? data.status : 'UNKNOWN';
+			const status: Status = ['PAID', 'PENDING', 'CANCELLED'].includes(data?.status) ? data.status : 'UNKNOWN';
+			return { status, hold: data?.hold === true };
 		} catch {
-			return 'UNKNOWN';
+			return { status: 'UNKNOWN', hold: false };
 		}
 	}
 
@@ -94,7 +109,7 @@ import { COMPANY } from '../lib/legal';
 				void (async () => {
 					for (const delay of [4000, 8000, 15000]) {
 						await sleep(delay);
-						if ((await fetchStatus(order.orderId)) !== 'PENDING') break;
+						if ((await fetchStatus(order.orderId)).status !== 'PENDING') break;
 					}
 				})();
 			}
@@ -119,8 +134,11 @@ import { COMPANY } from '../lib/legal';
 		// Comgate vrací zákazníka až po předání výsledku na pozadí; kdyby push o chvilku zaostal, zkusíme to pár vteřin znovu
 		const attempts = hint === 'zaplaceno' ? 5 : 2;
 		let status: Status = 'UNKNOWN';
+		let hold = false;
 		for (let i = 0; i < attempts; i += 1) {
-			status = await fetchStatus(refId);
+			const result = await fetchStatus(refId);
+			status = result.status;
+			hold = result.hold;
 			if (status === 'PAID' || status === 'CANCELLED') break;
 			if (i < attempts - 1) await sleep(2500);
 		}
@@ -128,10 +146,10 @@ import { COMPANY } from '../lib/legal';
 		if (order && order.orderId === refId) trackOrderPurchase(order, status);
 
 		if (status === 'PAID') render('PAID');
-		else if (status === 'CANCELLED') render('CANCELLED');
-		else if (status === 'PENDING') render('PENDING');
-		else if (hint === 'zrusena') render('CANCELLED');
-		else render('UNVERIFIED');
+		else if (status === 'CANCELLED') render(hold ? 'HOLD_CANCELLED' : 'CANCELLED');
+		else if (status === 'PENDING') render(hold ? 'HOLD_PENDING' : 'PENDING');
+		else if (hint === 'zrusena') render(hold ? 'HOLD_CANCELLED' : 'CANCELLED');
+		else render(hold ? 'HOLD_UNVERIFIED' : 'UNVERIFIED');
 	}
 	document.addEventListener('astro:page-load', showPaymentResult);
 </script>

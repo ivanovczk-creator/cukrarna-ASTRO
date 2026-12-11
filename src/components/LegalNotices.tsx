@@ -8,8 +8,8 @@ import {
 } from '../lib/legal';
 
 interface Props {
-  /** cart = košík (rychlá zkáza + alergeny), print = jedlý tisk, custom = dort na přání */
-  variant: 'cart' | 'print' | 'custom';
+  /** cart = košík, prepaid = jen online platba předem, print = jedlý tisk, custom = dort na přání */
+  variant: 'cart' | 'prepaid' | 'print' | 'custom';
 }
 
 const linkClass = 'underline text-berry-700 hover:text-zinc-900';
@@ -33,7 +33,7 @@ const AllergenList = () => (
 
 /** Informační bloky před odesláním objednávky (předsmluvní informace dle občanského zákoníku). */
 const LegalNotices = ({ variant }: Props) => {
-  if (variant === 'cart') {
+  if (variant === 'cart' || variant === 'prepaid') {
     return (
       <div className="space-y-2 text-[11px] leading-snug text-zinc-700 font-bold">
         <div className="bg-blush-100 border border-blush-300 rounded-xl p-3">
@@ -44,8 +44,11 @@ const LegalNotices = ({ variant }: Props) => {
           <AllergenList />
         </div>
         <p className="bg-cream rounded-xl p-3">
-          <strong>Převzetí a platba:</strong> osobní odběr na zvolené prodejně (bez poplatku za dopravu), platba při
-          převzetí nebo online přes Comgate. <strong>Odstoupení od smlouvy:</strong> {WITHDRAWAL_NOTICE}{' '}
+          <strong>Převzetí a platba:</strong>{' '}
+          {variant === 'prepaid'
+            ? 'osobní odběr na zvolené pobočce (bez poplatku za dopravu). Objednávka vznikne jen po zaplacení celé částky online přes Comgate – platba při vyzvednutí není možná.'
+            : 'osobní odběr na zvolené prodejně (bez poplatku za dopravu), platba při převzetí nebo online přes Comgate.'}{' '}
+          <strong>Odstoupení od smlouvy:</strong> {WITHDRAWAL_NOTICE}{' '}
           <a href={`${LEGAL_PAGES.terms}#odstoupeni`} target="_blank" rel="noopener noreferrer" className={linkClass}>
             Více v obchodních podmínkách
           </a>
